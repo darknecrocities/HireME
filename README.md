@@ -67,6 +67,7 @@ Integrating **MediaPipe Holistic** (Face Mesh, Hands, and Pose), HireME tracks:
 
 The core differentiator of HireME is its **Resonance matching** algorithm. 
 *   **Neural Profile Linkage**: Your performance metrics from the Interview Suite are combined with your Resume data to create a "Consolidated Neural Profile".
+*   **Try with free sample jobs** lets you search up to 500 US listings from The [Jobs API](https://thejobsapi.com/), refreshed daily at midnight UTC. The preview filters jobs in your browser without signing in, saving jobs or using search credits.
 *   **Job Node Mapping**: Using the **TheirStack API**, the system maps your unique profile to 10M+ real-time job nodes. It doesn't just look for titles; it looks for **cultural and technical resonance**.
 *   **Hyper-Personalization**: 
     *   If you excel at technical architecture but struggle with soft-skill delivery, the system might suggest roles that prioritize deep engineering.
