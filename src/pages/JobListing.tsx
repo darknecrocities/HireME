@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, MapPin, Briefcase, Star, ExternalLink, Loader2, Sparkles, Building2, Clock, Globe2, BrainCircuit, Rocket } from 'lucide-react';
+import { loadJobSample, type JobSample } from '../services/jobSample';
 import { useAuth } from '../hooks/useAuth';
 import { useJobSearch, type Job } from '../hooks/useJobSearch';
 import { useFirestore } from '../hooks/useFirestore';
@@ -20,6 +21,29 @@ export default function JobListing() {
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [view, setView] = useState<'search' | 'saved'>('search');
   const [savedJobs, setSavedJobs] = useState<Job[]>([]);
+
+  const [preview, setPreview] = useState(false);
+  const [sample, setSample] = useState<JobSample | null>(null);
+  const [sampleError, setSampleError] = useState(false);
+  const [sampleLoading, setSampleLoading] = useState(false);
+  const place = location.trim().toLowerCase();
+  const matches = preview && sample ? sample.jobs.filter(job =>
+    job.job_title.toLowerCase().includes(query.trim().toLowerCase()) &&
+    (place === 'remote' ? job.remote : job.location.toLowerCase().includes(place)) &&
+    (!remote || job.remote)
+  ).slice(0, 5) : [];
+
+  const fetchSample = async () => {
+    setSampleLoading(true);
+    setSampleError(false);
+    try {
+      setSample(await loadJobSample());
+    } catch {
+      setSampleError(true);
+    } finally {
+      setSampleLoading(false);
+    }
+  };
 
   const fetchSavedJobsList = async () => {
     if (!user) return;
@@ -63,6 +87,11 @@ export default function JobListing() {
 
   const handleSearch = async (e?: React.FormEvent, customQuery?: string) => {
     if (e) e.preventDefault();
+    if (preview) {
+      if (customQuery) setQuery(customQuery);
+      if (!sample && !sampleLoading) await fetchSample();
+      return;
+    }
     const searchQuery = customQuery || query || 'Software Engineer'; // Default if empty
     const results = await searchJobs({ query: searchQuery, location, remote });
     setJobs(results);
@@ -205,6 +234,20 @@ export default function JobListing() {
               transition={{ delay: 0.3 }}
               className="rounded-[28px] border border-white/10 bg-white/[0.03] backdrop-blur-xl shadow-[0_10px_40px_rgba(0,0,0,0.28)] mb-12 p-8"
             >
+              <label className="flex items-center gap-2 mb-5 text-sm text-blue-200">
+                <input type="checkbox" checked={preview} disabled={loading} onChange={e => {
+                  setPreview(e.target.checked);
+                  if (e.target.checked && !sample && !sampleLoading) void fetchSample();
+                }} />
+                Try with free sample jobs (US only, no sign-in)
+              </label>
+              {preview && (
+                <p role="status" className="mb-4 text-sm text-slate-300">
+                  {sampleError ? 'Sample unavailable. Please try again.'
+                    : sample ? `Showing up to 5 matches from ${sample.jobs.length} US jobs as you type. No search credits used.`
+                    : 'Loading sample jobs…'}
+                </p>
+              )}
               <form onSubmit={handleSearch} className="grid grid-cols-1 md:grid-cols-12 gap-6 items-end">
                 <div className="md:col-span-5 space-y-2 text-left">
                   <label className="text-[10px] font-bold text-slate-500 uppercase tracking-[0.2em] flex items-center gap-2 mb-2">
@@ -225,11 +268,19 @@ export default function JobListing() {
                   <input
                     type="text"
                     placeholder="New York, San Francisco, Remote..."
+                    list={preview ? 'sample-cities' : undefined}
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
                     className="w-full bg-[#081124] border border-white/10 rounded-xl px-5 py-4 text-sm font-semibold text-white focus:outline-none focus:ring-1 focus:ring-blue-500 transition-all"
                   />
                 </div>
+                {preview && sample && (
+                  <datalist id="sample-cities">
+                    {sample.cities.map(city =>
+                      <option key={city} value={city} />
+                    )}
+                  </datalist>
+                )}
                 <div className="md:col-span-3">
                   <div className="flex items-center gap-4 mb-3">
                     <button
@@ -245,18 +296,18 @@ export default function JobListing() {
                       </div>
                     </button>
                   </div>
-                  <button
+                  {(!preview || !sample) && <button
                     type="submit"
-                    disabled={loading}
+                    disabled={loading || (preview && sampleLoading)}
                     className="w-full py-4 rounded-2xl bg-white text-black font-black text-[10px] uppercase tracking-[0.2em] hover:scale-[1.02] transition-all flex items-center justify-center gap-2 shadow-[0_10px_30px_rgba(255,255,255,0.1)] active:scale-95 disabled:opacity-50"
                   >
                     {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
-                    Execute Search
-                  </button>
+                    {preview ? (sampleLoading ? 'Loading' : 'Retry sample') : 'Execute Search'}
+                  </button>}
                 </div>
               </form>
 
-              {limitReached && (
+              {!preview && limitReached && (
                 <motion.div
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -265,7 +316,7 @@ export default function JobListing() {
                   Daily Search Limit Reached (10/10). Please wait for reset.
                 </motion.div>
               )}
-              {error && (
+              {!preview && error && (
                 <div className="mt-6 p-4 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-400 text-[10px] font-black uppercase tracking-widest">
                   {error}
                 </div>
@@ -294,7 +345,7 @@ export default function JobListing() {
         <div className="space-y-6">
           <AnimatePresence mode="popLayout">
             {(() => {
-              const displayJobs = view === 'search' ? jobs : savedJobs;
+              const displayJobs = view === 'saved' ? savedJobs : preview ? matches : jobs;
               
               if (displayJobs.length > 0) {
                 return displayJobs.map((job, i) => (
@@ -342,7 +393,7 @@ export default function JobListing() {
                         >
                           Applications <ExternalLink className="w-3.5 h-3.5" />
                         </a>
-                        <button
+                        {(!preview || view === 'saved') && <button
                           onClick={() => handleSaveToggle(job)}
                           className={`flex-1 md:w-40 py-3 rounded-xl border transition-all flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest ${
                             savedJobIds.has(job.id) 
@@ -352,7 +403,7 @@ export default function JobListing() {
                         >
                           <Star className={`w-3.5 h-3.5 ${savedJobIds.has(job.id) ? 'fill-rose-400' : ''}`} />
                           {savedJobIds.has(job.id) ? 'Saved' : 'Save Path'}
-                        </button>
+                        </button>}
                       </div>
                     </div>
                   </motion.div>
@@ -376,7 +427,8 @@ export default function JobListing() {
                 );
               }
 
-              if (initialSearchDone && !loading) {
+              if (preview && !sample) return null;
+              if ((preview || initialSearchDone) && !loading) {
                 return (
                   <motion.div
                     key="empty-search"
